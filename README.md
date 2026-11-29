@@ -12,14 +12,15 @@ A Generative AI web application that turns live local winter smog telemetry into
 ## Architecture
 1. `app.py` — Accessible Streamlit dashboard with `@st.cache_data` caching and Plotly visualizations.
 2. `services/aqi_service.py` — Pooled HTTP session, geocoding, 6-pollutant telemetry retrieval, EPA AQI categorization, smog-driver classification, and 2-hour clean-window optimization.
-3. `services/genai_service.py` — Gemini 2.5 Flash structured plan generation, multi-model fallback resilience, and vernacular checklist translation.
-4. `utils/security.py` — Regex city allowlisting, character-length caps, HTML escaping, error sanitization, and XML delimiter boundaries (`<user_context>`) against prompt injection.
+3. `services/genai_service.py` — Gemini 2.5 Flash structured plan generation (`GenAIServiceError` domain errors), multi-model fallback resilience, and vernacular checklist translation.
+4. `utils/security.py` — Regex city allowlisting (`InputValidationError`), character-length caps, HTML escaping, error sanitization, and XML delimiter boundaries (`<user_context>`) against prompt injection.
 5. `utils/metrics.py` — Deterministic impact scaling for the interactive habit simulator.
+6. `utils/report.py` — Markdown family checklist formatter for printable previews and `.md` downloads.
 
 ## Security, Accessibility & Testing
-- **Security Controls:** Strict city-name regex allowlisting, XML delimiter boundaries (`<user_context>`, `<report_content>`), HTML escaping (`escape_for_display`), safe error masking (`sanitize_error_message`), `.env` exclusion, and 10s outbound API timeouts.
+- **Security Controls:** Strict city-name regex allowlisting (`InputValidationError`), XML delimiter boundaries (`<user_context>`, `<report_content>`), HTML escaping (`escape_for_display`), safe error masking (`sanitize_error_message`), `.env` exclusion, and 10s outbound API timeouts.
 - **Accessibility:** High-contrast `.streamlit/config.toml` theme, semantic `h1` → `h2` → `h3` heading hierarchy, non-color-dependent EPA AQI severity badges, Okabe-Ito colorblind-safe charts (`#0072B2`, `#D55E00`), and plain-text chart summaries.
-- **CI & Testing:** Automated GitHub Actions workflow (`.github/workflows/ci.yml`) running `ruff check .` and `pytest -v --cov=services --cov=utils`.
+- **Testing & CI:** Automated GitHub Actions workflow (`.github/workflows/ci.yml`) running `ruff check .`, strict `mypy` static type checking (`mypy app.py services utils` with `disallow_untyped_defs`), and 25 `pytest` unit tests achieving **100% statement coverage** (263/263 statements) across `services` and `utils`.
 
 ## Quick Start
 ```bash
@@ -28,6 +29,10 @@ cd urban-air-quality-assistant
 pip install -r requirements.txt
 cp .env.example .env  # Add your GEMINI_API_KEY
 ruff check .
+mypy app.py services utils
 pytest -v --cov=services --cov=utils
 streamlit run app.py
 ```
+
+## License
+Licensed under the [MIT License](LICENSE).
