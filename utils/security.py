@@ -9,11 +9,25 @@ CITY_PATTERN = re.compile(r"^[a-zA-Z\s,.-]{2,60}$")
 URL_PATTERN = re.compile(r"https?://\S+")
 
 
+class InputValidationError(ValueError):
+    """Raised when user-supplied input fails allowlist validation."""
+
+
 def sanitize_city_name(city: str) -> str:
-    """Validate and clean a city name input."""
+    """Validate and clean a city name input.
+
+    Args:
+        city: Raw city string entered by the user.
+
+    Returns:
+        Normalized city string matching the strict allowlist pattern.
+
+    Raises:
+        InputValidationError: If the city name is empty or contains disallowed characters.
+    """
     cleaned = " ".join(city.strip().split())
     if not cleaned or not CITY_PATTERN.match(cleaned):
-        raise ValueError(
+        raise InputValidationError(
             "Enter a valid city name (2-60 characters, letters, spaces, commas, or hyphens only)."
         )
     return cleaned
@@ -22,7 +36,16 @@ def sanitize_city_name(city: str) -> str:
 def sanitize_free_text(
     text: str, max_length: int = 250, allow_newlines: bool = False
 ) -> str:
-    """Strip control characters, truncate, and neutralize XML delimiter tags."""
+    """Strip control characters, truncate, and neutralize XML delimiter tags.
+
+    Args:
+        text: Untrusted user text or Markdown content.
+        max_length: Maximum number of characters to retain.
+        allow_newlines: Whether newline characters should be preserved.
+
+    Returns:
+        Sanitized string safe for embedding inside XML-delimited LLM prompts.
+    """
     if not text:
         return "None specified"
     cleaned = "".join(
@@ -35,12 +58,26 @@ def sanitize_free_text(
 
 
 def escape_for_display(text: str) -> str:
-    """Escape text safely before rendering in any HTML context."""
+    """Escape text safely before rendering in any HTML context.
+
+    Args:
+        text: Plain text string to escape.
+
+    Returns:
+        HTML-escaped string with quotes escaped.
+    """
     return html.escape(str(text), quote=True)
 
 
 def sanitize_error_message(exc: Exception) -> str:
-    """Return a safe, user-friendly error message without leaking internal traces or URLs."""
+    """Return a safe, user-friendly error message without leaking internal traces or URLs.
+
+    Args:
+        exc: Exception caught at the application boundary.
+
+    Returns:
+        Sanitized message suitable for displaying to end users.
+    """
     if isinstance(exc, ValueError):
         return URL_PATTERN.sub("[redacted-url]", str(exc))
     if isinstance(exc, requests.RequestException):

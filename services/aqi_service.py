@@ -8,7 +8,25 @@ import requests
 
 GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
-REQUEST_TIMEOUT = 10
+REQUEST_TIMEOUT_SECONDS = 10
+FORECAST_HORIZON_HOURS = 24
+FORECAST_DAYS = 2
+ISO_HOUR_PREFIX_LENGTH = 13
+
+# US EPA AQI breakpoints
+EPA_GOOD_MAX = 50.0
+EPA_MODERATE_MAX = 100.0
+EPA_SENSITIVE_MAX = 150.0
+EPA_UNHEALTHY_MAX = 200.0
+EPA_VERY_UNHEALTHY_MAX = 300.0
+
+# Pollutant driver classification thresholds (µg/m³ and ratios)
+TRAFFIC_NO2_THRESHOLD = 60.0
+TRAFFIC_PM25_THRESHOLD = 35.0
+SEVERE_PM25_THRESHOLD = 55.0
+COARSE_DUST_RATIO = 2.2
+COARSE_PM10_THRESHOLD = 80.0
+MODERATE_PM25_THRESHOLD = 25.0
 
 _HTTP_SESSION = requests.Session()
 _HTTP_SESSION.headers.update({"User-Agent": "UrbanAirQualityAssistant/1.0"})
@@ -34,25 +52,32 @@ class AirQualitySnapshot:
 
 
 def categorize_us_aqi(us_aqi: float) -> tuple[str, str]:
-    """Return the standard US EPA AQI category and plain-language health guidance."""
-    if us_aqi <= 50:
+    """Return the standard US EPA AQI category and plain-language health guidance.
+
+    Args:
+        us_aqi: Current US EPA Air Quality Index value.
+
+    Returns:
+        A tuple of (category_label, health_guidance).
+    """
+    if us_aqi <= EPA_GOOD_MAX:
         return ("Good", "Air quality is satisfactory with little or no risk.")
-    if us_aqi <= 100:
+    if us_aqi <= EPA_MODERATE_MAX:
         return (
             "Moderate",
             "Acceptable air quality; sensitive individuals should limit prolonged exertion.",
         )
-    if us_aqi <= 150:
+    if us_aqi <= EPA_SENSITIVE_MAX:
         return (
             "Unhealthy for Sensitive Groups",
             "Children, seniors, and people with asthma should reduce prolonged outdoor exertion.",
         )
-    if us_aqi <= 200:
+    if us_aqi <= EPA_UNHEALTHY_MAX:
         return (
             "Unhealthy",
             "Everyone may begin to experience health effects; limit outdoor activity.",
         )
-    if us_aqi <= 300:
+    if us_aqi <= EPA_VERY_UNHEALTHY_MAX:
         return (
             "Very Unhealthy",
             "Health alert: avoid prolonged outdoor exertion and keep windows sealed.",
@@ -61,14 +86,23 @@ def categorize_us_aqi(us_aqi: float) -> tuple[str, str]:
 
 
 def classify_pollutant_driver(pm2_5: float, pm10: float, no2: float) -> str:
-    """Identify the primary smog driver from pollutant ratios."""
-    if no2 >= 60 and pm2_5 >= 35:
+    """Identify the primary smog driver from pollutant ratios.
+
+    Args:
+        pm2_5: Fine particulate matter concentration (µg/m³).
+        pm10: Coarse particulate matter concentration (µg/m³).
+        no2: Nitrogen dioxide concentration (µg/m³).
+
+    Returns:
+        Human-readable label describing the dominant local smog source.
+    """
+    if no2 >= TRAFFIC_NO2_THRESHOLD and pm2_5 >= TRAFFIC_PM25_THRESHOLD:
         return "Traffic & Combustion Smog (High PM2.5 + NO2)"
-    if pm2_5 >= 55:
+    if pm2_5 >= SEVERE_PM25_THRESHOLD:
         return "Severe Fine Particulate / Winter Inversion Haze (High PM2.5)"
-    if pm10 > pm2_5 * 2.2 and pm10 >= 80:
+    if pm10 > pm2_5 * COARSE_DUST_RATIO and pm10 >= COARSE_PM10_THRESHOLD:
         return "Coarse Dust & Construction Particulates (High PM10)"
-    if pm2_5 >= 25:
+    if pm2_5 >= MODERATE_PM25_THRESHOLD:
         return "Moderate Urban Particulate Accumulation"
     return "Low-to-Fair Baseline Urban Air"
 
@@ -76,8 +110,16 @@ def classify_pollutant_driver(pm2_5: float, pm10: float, no2: float) -> str:
 def find_cleanest_two_hour_window(
     times: Sequence[str], pm25_values: Sequence[float]
 ) -> str:
-    """Find the consecutive 2-hour window with the lowest average PM2.5 in the next 24h."""
-    horizon = min(24, len(times), len(pm25_values))
+    """Find the consecutive 2-hour window with the lowest average PM2.5 in the next 24h.
+
+    Args:
+        times: Sequence of ISO timestamp strings for upcoming hourly slots.
+        pm25_values: Sequence of hourly PM2.5 values (µg/m³) aligned with ``times``.
+
+    Returns:
+        Formatted time window and average PM2.5 string.
+    """
+    horizon = min(FORECAST_HORIZON_HOURS, len(times), len(pm25_values))
     if horizon < 2:
         return "Insufficient forecast window"
 
@@ -97,13 +139,25 @@ def find_cleanest_two_hour_window(
 def fetch_air_quality(
     city: str, session: requests.Session | None = None
 ) -> AirQualitySnapshot:
-    """Geocode a city and fetch live + 24h air quality data."""
+    """Geocode a city and fetch live + 24h air quality data.
+
+    Args:
+        city: Validated city name to geocode.
+        session: Optional HTTP session for connection pooling or test mocking.
+
+    Returns:
+        AirQualitySnapshot containing current pollutant levels and upcoming 24h forecast.
+
+    Raises:
+        ValueError: If geocoding returns no matching coordinates.
+        requests.RequestException: If Open-Meteo API calls fail.
+    """
     http = session or _HTTP_SESSION
 
     geo_resp = http.get(
         GEOCODE_URL,
         params={"name": city, "count": 1, "language": "en", "format": "json"},
-        timeout=REQUEST_TIMEOUT,
+        timeout=REQUEST_TIMEOUT_SECONDS,
     )
     geo_resp.raise_for_status()
     geo_data: dict[str, Any] = geo_resp.json()
@@ -125,10 +179,10 @@ def fetch_air_quality(
             "longitude": lon,
             "current": "us_aqi,pm2_5,pm10,nitrogen_dioxide,carbon_monoxide,ozone",
             "hourly": "pm2_5",
-            "forecast_days": 2,
+            "forecast_days": FORECAST_DAYS,
             "timezone": "auto",
         },
-        timeout=REQUEST_TIMEOUT,
+        timeout=REQUEST_TIMEOUT_SECONDS,
     )
     aq_resp.raise_for_status()
     aq_data: dict[str, Any] = aq_resp.json()
@@ -148,16 +202,15 @@ def fetch_air_quality(
     current_time = str(current.get("time") or "")
     start_idx = 0
     if current_time:
-        hour_prefix = current_time[:13]
+        hour_prefix = current_time[:ISO_HOUR_PREFIX_LENGTH]
         for idx, ts in enumerate(raw_times):
             if str(ts).startswith(hour_prefix):
                 start_idx = idx
                 break
 
-    times = tuple(raw_times[start_idx : start_idx + 24])
-    hourly_pm25 = tuple(
-        max(0.0, float(v or 0.0)) for v in raw_pm25[start_idx : start_idx + 24]
-    )
+    slice_end = start_idx + FORECAST_HORIZON_HOURS
+    times = tuple(raw_times[start_idx:slice_end])
+    hourly_pm25 = tuple(max(0.0, float(v or 0.0)) for v in raw_pm25[start_idx:slice_end])
 
     return AirQualitySnapshot(
         city_label=city_label,

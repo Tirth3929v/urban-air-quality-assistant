@@ -6,7 +6,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from app import format_markdown_report
 from services.aqi_service import (
     AirQualitySnapshot,
     categorize_us_aqi,
@@ -16,13 +15,16 @@ from services.aqi_service import (
 )
 from services.genai_service import (
     AirQualityActionPlan,
+    GenAIServiceError,
     _call_with_fallback,
     _create_gemini_client,
     generate_action_plan,
     translate_action_plan,
 )
 from utils.metrics import calculate_simulated_impact
+from utils.report import format_markdown_report
 from utils.security import (
+    InputValidationError,
     escape_for_display,
     sanitize_city_name,
     sanitize_error_message,
@@ -364,3 +366,12 @@ def test_translate_action_plan_empty_response_raises(
     with patch("services.genai_service._create_gemini_client", return_value=mock_client):
         with pytest.raises(RuntimeError, match="Translation returned empty output"):
             translate_action_plan("# Plan", "Hindi")
+
+
+def test_domain_exception_inheritance() -> None:
+    assert issubclass(InputValidationError, ValueError)
+    assert issubclass(GenAIServiceError, RuntimeError)
+    with pytest.raises(InputValidationError):
+        sanitize_city_name("!!!")
+    with pytest.raises(GenAIServiceError):
+        _call_with_fallback(lambda _: "ok", models=())
