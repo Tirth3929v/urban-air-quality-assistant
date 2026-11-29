@@ -330,14 +330,14 @@ def test_fallback_no_retry_on_401_and_empty_response_raises(
 def test_create_gemini_client_uses_v1beta() -> None:
     with patch("services.genai_service.genai.Client") as mock_client_cls:
         _create_gemini_client("test-key")
-        mock_client_cls.assert_called_once()
-        _, kwargs = mock_client_cls.call_args
-        assert kwargs["api_key"] == "test-key"
-        assert kwargs["http_options"].api_version == "v1beta"
+    mock_client_cls.assert_called_once()
+    kwargs = mock_client_cls.call_args.kwargs
+    assert kwargs["api_key"] == "test-key"
+    assert kwargs["http_options"].api_version == "v1beta"
 
 
 def test_call_with_fallback_empty_models_raises() -> None:
-    with pytest.raises(RuntimeError, match="No Gemini models configured."):
+    with pytest.raises(RuntimeError, match="No Gemini models configured"):
         _call_with_fallback(lambda _: "ok", models=())
 
 
@@ -362,5 +362,5 @@ def test_translate_action_plan_empty_response_raises(
     mock_client = MagicMock()
     mock_client.models.generate_content.return_value = SimpleNamespace(text="")
     with patch("services.genai_service._create_gemini_client", return_value=mock_client):
-        with pytest.raises(RuntimeError, match="Translation returned empty output."):
+        with pytest.raises(RuntimeError, match="Translation returned empty output"):
             translate_action_plan("# Plan", "Hindi")
