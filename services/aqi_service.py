@@ -154,9 +154,15 @@ def fetch_air_quality(
     """
     http = session or _HTTP_SESSION
 
+    geo_params: dict[str, str | int] = {
+        "name": city,
+        "count": 1,
+        "language": "en",
+        "format": "json",
+    }
     geo_resp = http.get(
         GEOCODE_URL,
-        params={"name": city, "count": 1, "language": "en", "format": "json"},
+        params=geo_params,
         timeout=REQUEST_TIMEOUT_SECONDS,
     )
     geo_resp.raise_for_status()
@@ -172,16 +178,17 @@ def fetch_air_quality(
     label_parts = [place.get("name", city), place.get("admin1"), place.get("country")]
     city_label = ", ".join(p for p in label_parts if p)
 
+    aq_params: dict[str, str | float | int] = {
+        "latitude": lat,
+        "longitude": lon,
+        "current": "us_aqi,pm2_5,pm10,nitrogen_dioxide,carbon_monoxide,ozone",
+        "hourly": "pm2_5",
+        "forecast_days": FORECAST_DAYS,
+        "timezone": "auto",
+    }
     aq_resp = http.get(
         AIR_QUALITY_URL,
-        params={
-            "latitude": lat,
-            "longitude": lon,
-            "current": "us_aqi,pm2_5,pm10,nitrogen_dioxide,carbon_monoxide,ozone",
-            "hourly": "pm2_5",
-            "forecast_days": FORECAST_DAYS,
-            "timezone": "auto",
-        },
+        params=aq_params,
         timeout=REQUEST_TIMEOUT_SECONDS,
     )
     aq_resp.raise_for_status()
