@@ -19,6 +19,6 @@ jobs:
       - name: Lint with Ruff
         run: python -m ruff check .
       - name: Type check with Mypy
-        run: python -m mypy app.py services utils
+        run: python -m mypy app.py services utils ui
       - name: Run unit tests with coverage
         run: python -m pytest -v --cov=services --cov=utils
