@@ -16,6 +16,7 @@ from services.aqi_service import (
 from services.genai_service import (
     AirQualityActionPlan,
     GenAIServiceError,
+    _build_generation_config,
     _call_with_fallback,
     _create_gemini_client,
     generate_action_plan,
@@ -375,3 +376,34 @@ def test_domain_exception_inheritance() -> None:
         sanitize_city_name("!!!")
     with pytest.raises(GenAIServiceError):
         _call_with_fallback(lambda _: "ok", models=())
+
+
+def test_generate_action_plan_retries_on_truncated_json(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    expected_plan = _sample_plan()
+    calls: list[str] = []
+
+    def fake_generate(*, model: str, **_kwargs: object) -> SimpleNamespace:
+        calls.append(model)
+        if len(calls) == 1:
+            return SimpleNamespace(parsed=None, text='{"smog_diagnosis": "cut off')
+        return SimpleNamespace(parsed=expected_plan, text=expected_plan.model_dump_json())
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = fake_generate
+
+    with (
+        patch("services.genai_service._create_gemini_client", return_value=mock_client),
+        patch("services.genai_service.time.sleep"),
+    ):
+        result = generate_action_plan(_sample_snapshot(), "General", "Metro", "Apartment", "")
+
+    assert result == expected_plan
+    assert calls == ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+    cfg_25 = _build_generation_config("gemini-2.5-flash", temperature=0.35, max_output_tokens=8192)
+    cfg_20 = _build_generation_config("gemini-2.0-flash", temperature=0.35, max_output_tokens=8192)
+    assert cfg_25.thinking_config is not None
+    assert cfg_25.thinking_config.thinking_budget == 0
+    assert cfg_20.thinking_config is None
