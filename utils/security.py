@@ -5,12 +5,19 @@ import re
 
 import requests
 
+from utils.exceptions import AirQualityDataError
+from utils.exceptions import InputValidationError as InputValidationError
+
+__all__ = [
+    "InputValidationError",
+    "escape_for_display",
+    "sanitize_city_name",
+    "sanitize_error_message",
+    "sanitize_free_text",
+]
+
 CITY_PATTERN = re.compile(r"^[a-zA-Z\s,.-]{2,60}$")
 URL_PATTERN = re.compile(r"https?://\S+")
-
-
-class InputValidationError(ValueError):
-    """Raised when user-supplied input fails allowlist validation."""
 
 
 def sanitize_city_name(city: str) -> str:
@@ -33,9 +40,7 @@ def sanitize_city_name(city: str) -> str:
     return cleaned
 
 
-def sanitize_free_text(
-    text: str, max_length: int = 250, allow_newlines: bool = False
-) -> str:
+def sanitize_free_text(text: str, max_length: int = 250, allow_newlines: bool = False) -> str:
     """Strip control characters, truncate, and neutralize XML delimiter tags.
 
     Args:
@@ -51,9 +56,7 @@ def sanitize_free_text(
     cleaned = "".join(
         ch for ch in text if ch.isprintable() or (allow_newlines and ch == "\n")
     ).strip()
-    cleaned = cleaned[:max_length]
-    # Prevent closing XML boundary tags used in prompts
-    cleaned = cleaned.replace("<", "&lt;").replace(">", "&gt;")
+    cleaned = cleaned[:max_length].replace("<", "&lt;").replace(">", "&gt;")
     return cleaned or "None specified"
 
 
@@ -80,7 +83,7 @@ def sanitize_error_message(exc: Exception) -> str:
     """
     if isinstance(exc, ValueError):
         return URL_PATTERN.sub("[redacted-url]", str(exc))
-    if isinstance(exc, requests.RequestException):
+    if isinstance(exc, requests.RequestException | AirQualityDataError):
         return "Unable to reach the air quality telemetry service. Please try again shortly."
     if isinstance(exc, RuntimeError):
         msg = str(exc)

@@ -6,6 +6,7 @@ import pytest
 import requests
 
 from services.aqi_service import (
+    AirQualityDataError,
     AirQualitySnapshot,
     categorize_us_aqi,
     classify_pollutant_driver,
@@ -117,3 +118,10 @@ def test_fetch_air_quality_aligns_upcoming_24h_window() -> None:
 
 def test_air_quality_snapshot_is_hashable(sample_snapshot: AirQualitySnapshot) -> None:
     assert isinstance(hash(sample_snapshot), int)
+
+
+def test_fetch_air_quality_http_error_raises_data_error() -> None:
+    mock_session = MagicMock(spec=requests.Session)
+    mock_session.get.side_effect = requests.ConnectionError("network unreachable")
+    with pytest.raises(AirQualityDataError, match="air quality telemetry service"):
+        fetch_air_quality("Delhi", session=mock_session)

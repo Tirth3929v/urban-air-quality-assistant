@@ -3,6 +3,7 @@
 import pytest
 import requests
 
+from utils.exceptions import AirQualityDataError, UrbanAirQualityError
 from utils.security import (
     InputValidationError,
     escape_for_display,
@@ -49,9 +50,12 @@ def test_sanitize_error_message() -> None:
         ValueError("Bad request to https://internal.example.com/secret")
     )
     assert "telemetry service" in sanitize_error_message(requests.Timeout("timed out"))
+    assert "telemetry service" in sanitize_error_message(AirQualityDataError("timeout"))
     assert "GEMINI_API_KEY" in sanitize_error_message(RuntimeError("GEMINI_API_KEY is missing."))
     assert "unexpected service error" in sanitize_error_message(KeyError("internal_key"))
 
 
 def test_input_validation_error_inheritance() -> None:
+    assert issubclass(InputValidationError, UrbanAirQualityError)
     assert issubclass(InputValidationError, ValueError)
+    assert issubclass(AirQualityDataError, UrbanAirQualityError)

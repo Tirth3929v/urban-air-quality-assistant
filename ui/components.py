@@ -1,15 +1,28 @@
 """Modular Streamlit UI components for the Urban Air Quality Assistant."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
 
 import plotly.express as px
 import streamlit as st
 
-from services.aqi_service import AirQualitySnapshot, categorize_us_aqi
-from services.genai_service import AirQualityActionPlan
+from models.schemas import AirQualityActionPlan, AirQualitySnapshot
+from models.schemas import UserProfile as UserProfile
+from services.aqi_service import categorize_us_aqi
 from utils.metrics import calculate_simulated_impact
 from utils.report import format_markdown_report
+
+__all__ = [
+    "UserProfile",
+    "render_checklist_section",
+    "render_dashboard_tabs",
+    "render_forecast_tab",
+    "render_hacks_tab",
+    "render_live_snapshot",
+    "render_routine_tab",
+    "render_sidebar",
+    "render_simulator_tab",
+    "render_swaps_tab",
+]
 
 CITY_MAX_CHARS = 60
 CUSTOM_NOTES_MAX_CHARS = 250
@@ -18,16 +31,45 @@ OKABE_ITO_ALERT = "#D55E00"
 OKABE_ITO_SAFE = "#0072B2"
 
 
-@dataclass(frozen=True)
-class UserProfile:
-    """User-selected household profile and submission state from the sidebar."""
-
-    city_input: str
-    household_group: str
-    commute_mode: str
-    home_setup: str
-    custom_notes: str
-    generate_btn: bool
+def _select_household_inputs() -> tuple[str, str, str, str]:
+    """Render sidebar city and household profile selectboxes."""
+    city = st.text_input(
+        "City Name",
+        value="New Delhi",
+        max_chars=CITY_MAX_CHARS,
+        help="Enter your city to fetch live PM2.5, PM10, NO2, and 24-hour smog forecasts.",
+    )
+    household = st.selectbox(
+        "Household Sensitivity",
+        [
+            "General Adult Household",
+            "Family with Young Children",
+            "Household with Seniors (60+)",
+            "Asthma / Respiratory Sensitivity",
+        ],
+        help="Adjusts outdoor exposure thresholds and indoor air protection urgency.",
+    )
+    commute = st.selectbox(
+        "Primary Daily Commute",
+        [
+            "Two-Wheeler / Scooter",
+            "Private Petrol/Diesel Car",
+            "Public Transit (Metro / Bus)",
+            "Work From Home / Minimal Travel",
+            "Walking / Cycling",
+        ],
+        help="Tailors low-emission commute swaps and peak-hour exposure advice.",
+    )
+    setup = st.selectbox(
+        "Home Setup & Equipment",
+        [
+            "Apartment — No Air Purifier (Budget Hacks)",
+            "Apartment — With HEPA Air Purifier",
+            "Independent House — Natural Ventilation",
+        ],
+        help="Selects zero-cost vs. purifier-assisted indoor air quality interventions.",
+    )
+    return city, household, commute, setup
 
 
 def render_sidebar() -> UserProfile:
@@ -38,42 +80,7 @@ def render_sidebar() -> UserProfile:
     """
     with st.sidebar:
         st.header("Household & Lifestyle Profile")
-        city_input = st.text_input(
-            "City Name",
-            value="New Delhi",
-            max_chars=CITY_MAX_CHARS,
-            help="Enter your city to fetch live PM2.5, PM10, NO2, and 24-hour smog forecasts.",
-        )
-        household_group = st.selectbox(
-            "Household Sensitivity",
-            [
-                "General Adult Household",
-                "Family with Young Children",
-                "Household with Seniors (60+)",
-                "Asthma / Respiratory Sensitivity",
-            ],
-            help="Adjusts outdoor exposure thresholds and indoor air protection urgency.",
-        )
-        commute_mode = st.selectbox(
-            "Primary Daily Commute",
-            [
-                "Two-Wheeler / Scooter",
-                "Private Petrol/Diesel Car",
-                "Public Transit (Metro / Bus)",
-                "Work From Home / Minimal Travel",
-                "Walking / Cycling",
-            ],
-            help="Tailors low-emission commute swaps and peak-hour exposure advice.",
-        )
-        home_setup = st.selectbox(
-            "Home Setup & Equipment",
-            [
-                "Apartment — No Air Purifier (Budget Hacks)",
-                "Apartment — With HEPA Air Purifier",
-                "Independent House — Natural Ventilation",
-            ],
-            help="Selects zero-cost vs. purifier-assisted indoor air quality interventions.",
-        )
+        city, household, commute, setup = _select_household_inputs()
         custom_notes = st.text_area(
             "Optional Daily Habits (Cooking, Exercise, School Run)",
             placeholder="e.g., Morning walk at 7 AM, heavy frying/tadka in evening",
@@ -81,15 +88,13 @@ def render_sidebar() -> UserProfile:
             help="Optional details to personalize your routine (max 250 characters).",
         )
         generate_btn = st.button(
-            "Generate Personalized Action Plan",
-            type="primary",
-            use_container_width=True,
+            "Generate Personalized Action Plan", type="primary", use_container_width=True
         )
     return UserProfile(
-        city_input=city_input,
-        household_group=household_group,
-        commute_mode=commute_mode,
-        home_setup=home_setup,
+        city_input=city,
+        household_group=household,
+        commute_mode=commute,
+        home_setup=setup,
         custom_notes=custom_notes,
         generate_btn=generate_btn,
     )

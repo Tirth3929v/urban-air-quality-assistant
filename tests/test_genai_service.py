@@ -58,9 +58,11 @@ def test_generate_action_plan_empty_response_raises(
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     mock_client = MagicMock()
     mock_client.models.generate_content.return_value = SimpleNamespace(parsed=None, text="")
-    with patch("services.genai_service._create_gemini_client", return_value=mock_client):
-        with pytest.raises(RuntimeError, match="empty response"):
-            generate_action_plan(sample_snapshot, "General", "Metro", "Apartment", "")
+    with (
+        patch("services.genai_service._create_gemini_client", return_value=mock_client),
+        pytest.raises(RuntimeError, match="empty response"),
+    ):
+        generate_action_plan(sample_snapshot, "General", "Metro", "Apartment", "")
 
 
 def test_generate_action_plan_retries_on_truncated_json(
@@ -110,9 +112,11 @@ def test_translate_action_plan_empty_response_raises(monkeypatch: pytest.MonkeyP
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     mock_client = MagicMock()
     mock_client.models.generate_content.return_value = SimpleNamespace(text="")
-    with patch("services.genai_service._create_gemini_client", return_value=mock_client):
-        with pytest.raises(RuntimeError, match="Translation returned empty output"):
-            translate_action_plan("# Plan", "Hindi")
+    with (
+        patch("services.genai_service._create_gemini_client", return_value=mock_client),
+        pytest.raises(RuntimeError, match="Translation returned empty output"),
+    ):
+        translate_action_plan("# Plan", "Hindi")
 
 
 def test_call_with_fallback_behavior() -> None:

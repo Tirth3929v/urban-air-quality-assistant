@@ -16,6 +16,11 @@ class SimulatedImpact:
     completion_ratio: float
 
 
+def _bound_ratio(selected: int, total: int) -> float:
+    """Return selection ratio clamped between 0.0 and 1.0."""
+    return min(max(selected / total, 0.0), 1.0) if total > 0 else 0.0
+
+
 def calculate_simulated_impact(
     max_exposure_pct: int,
     max_weekly_co2_kg: float,
@@ -37,28 +42,16 @@ def calculate_simulated_impact(
     Returns:
         SimulatedImpact containing proportional savings and annual tree equivalent.
     """
-    exp_ratio = (
-        min(max(exposure_habits_selected / exposure_habits_total, 0.0), 1.0)
-        if exposure_habits_total > 0
-        else 0.0
-    )
-    co2_ratio = (
-        min(max(emission_swaps_selected / emission_swaps_total, 0.0), 1.0)
-        if emission_swaps_total > 0
-        else 0.0
-    )
-
-    active_exposure = round(max_exposure_pct * exp_ratio)
+    exp_ratio = _bound_ratio(exposure_habits_selected, exposure_habits_total)
+    co2_ratio = _bound_ratio(emission_swaps_selected, emission_swaps_total)
     active_co2 = round(max_weekly_co2_kg * co2_ratio, 1)
-    annual_trees = round((active_co2 * WEEKS_PER_YEAR) / KG_CO2_ABSORBED_PER_TREE_YEAR, 1)
-
     total_items = exposure_habits_total + emission_swaps_total
     selected_items = exposure_habits_selected + emission_swaps_selected
-    overall_ratio = round(selected_items / total_items, 2) if total_items > 0 else 0.0
 
+    annual_trees = round((active_co2 * WEEKS_PER_YEAR) / KG_CO2_ABSORBED_PER_TREE_YEAR, 1)
     return SimulatedImpact(
-        active_exposure_pct=active_exposure,
+        active_exposure_pct=round(max_exposure_pct * exp_ratio),
         active_weekly_co2_kg=active_co2,
         annual_trees_equivalent=annual_trees,
-        completion_ratio=overall_ratio,
+        completion_ratio=round(selected_items / total_items, 2) if total_items > 0 else 0.0,
     )
